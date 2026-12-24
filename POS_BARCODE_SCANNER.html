@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Retail POS — Barcode Scanner</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101828;color:#fff;font-family:Arial,sans-serif;padding:18px}
+.wrap{max-width:560px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+h1{font-size:21px;margin:0}.sub{color:#aab5c7;font-size:13px;margin-top:7px}
+.card{background:#fff;color:#172033;border-radius:18px;padding:16px}
+#reader{width:100%;overflow:hidden;border-radius:12px}
+#reader video{border-radius:12px}
+.status{margin:14px 0;padding:12px;border-radius:10px;background:#eef2ff;color:#2948a5;font-size:14px;line-height:1.5}
+button{border:0;border-radius:11px;padding:13px 16px;font-weight:700;font-size:15px;cursor:pointer}
+.primary{background:#2856df;color:#fff}.light{background:#edf1f7;color:#27344d}
+.actions{display:flex;gap:9px;margin-top:12px}.actions button{flex:1}
+.manual{margin-top:14px;display:flex;gap:8px}.manual input{min-width:0;flex:1;padding:13px;border:1px solid #d8dfeb;border-radius:10px;font-size:16px}
+.note{color:#aab5c7;font-size:12px;line-height:1.5;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div><h1>Scan Barcode</h1><div class="sub">Retail POS Management System</div></div><button class="light" onclick="closeScanner()">Tutup</button></div>
+  <div class="card">
+    <div id="reader"></div>
+    <div id="status" class="status">Menyiapkan kamera…</div>
+    <div class="actions">
+      <button class="primary" onclick="startScanner()">Mulai / Ulangi Scan</button>
+      <button class="light" onclick="stopScanner()">Jeda Kamera</button>
+    </div>
+    <div class="manual"><input id="manualCode" placeholder="Atau masukkan barcode manual"><button class="primary" onclick="sendManual()">Kirim</button></div>
+  </div>
+  <div class="note">Izinkan akses kamera saat diminta. Gunakan kamera belakang dan arahkan barcode ke kotak pemindai. Halaman ini harus di-host pada alamat HTTPS.</div>
+</div>
+<script>
+let scanner=null, running=false, sent=false;
+const statusEl=()=>document.getElementById('status');
+function say(t){statusEl().textContent=t;}
+function closeScanner(){stopScanner().finally(()=>window.close());}
+async function stopScanner(){
+  if(scanner&&running){try{await scanner.stop();}catch(e){}}
+  running=false;
+}
+function sendCode(code){
+  if(!code||sent)return;
+  sent=true;
+  say('Barcode terbaca: '+code+'. Mengirim ke POS…');
+  if(window.opener&&!window.opener.closed){
+    window.opener.postMessage({type:'P4_BARCODE_SCANNED',code:String(code)},'*');
+    setTimeout(()=>window.close(),650);
+  }else{
+    document.getElementById('manualCode').value=code;
+    say('POS asal tidak ditemukan. Salin kode ini ke kolom kasir: '+code);
+    sent=false;
+  }
+}
+async function startScanner(){
+  sent=false;
+  try{
+    if(!window.isSecureContext)throw new Error('Halaman scanner tidak berjalan melalui HTTPS.');
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Browser tidak menyediakan akses kamera.');
+    if(!scanner)scanner=new Html5Qrcode('reader',{verbose:false});
+    if(running)await stopScanner();
+    say('Meminta akses kamera…');
+    await scanner.start({facingMode:'environment'},{fps:12,qrbox:{width:270,height:150},aspectRatio:1.6},
+      text=>{sendCode(text);stopScanner();},()=>{});
+    running=true;say('Kamera aktif. Arahkan barcode ke kotak pemindai.');
+  }catch(e){
+    running=false;
+    say('Kamera gagal dibuka: '+(e&&e.message?e.message:String(e))+' Pastikan izin kamera diberikan dan tidak sedang dipakai aplikasi lain.');
+  }
+}
+function sendManual(){const v=document.getElementById('manualCode').value.trim();if(v)sendCode(v);}
+window.addEventListener('beforeunload',()=>{if(scanner&&running)scanner.stop().catch(()=>{});});
+startScanner();
+</script>
+</body>
+</html>
