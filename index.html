@@ -32,10 +32,10 @@ button{border:0;border-radius:11px;padding:13px 16px;font-weight:700;font-size:1
     </div>
     <div class="manual"><input id="manualCode" placeholder="Atau masukkan barcode manual"><button class="primary" onclick="sendManual()">Kirim</button></div>
   </div>
-  <div class="note">Izinkan akses kamera saat diminta. Gunakan kamera belakang dan arahkan barcode ke kotak pemindai. Halaman ini harus di-host pada alamat HTTPS.</div>
+  <div class="note">Izinkan akses kamera saat diminta. Gunakan kamera belakang dan arahkan barcode ke kotak pemindai. Scanner tetap terbuka untuk scan beberapa produk. Halaman ini harus di-host pada alamat HTTPS.</div>
 </div>
 <script>
-let scanner=null, running=false, sent=false;
+let scanner=null, running=false, lastCode='', lastSentAt=0;
 const statusEl=()=>document.getElementById('status');
 function say(t){statusEl().textContent=t;}
 function closeScanner(){stopScanner().finally(()=>window.close());}
@@ -44,16 +44,18 @@ async function stopScanner(){
   running=false;
 }
 function sendCode(code){
-  if(!code||sent)return;
-  sent=true;
-  say('Barcode terbaca: '+code+'. Mengirim ke POS…');
+  code=String(code||'').trim();
+  if(!code)return;
+  const now=Date.now();
+  // Hindari barcode yang sama terkirim berulang saat masih berada di depan kamera.
+  if(code===lastCode && now-lastSentAt<1800)return;
+  lastCode=code; lastSentAt=now;
   if(window.opener&&!window.opener.closed){
-    window.opener.postMessage({type:'P4_BARCODE_SCANNED',code:String(code)},'*');
-    setTimeout(()=>window.close(),650);
+    window.opener.postMessage({type:'P4_BARCODE_SCANNED',code:code},'https://script.google.com');
+    say('Barcode '+code+' terkirim ke POS. Arahkan barcode produk berikutnya.');
   }else{
     document.getElementById('manualCode').value=code;
-    say('POS asal tidak ditemukan. Salin kode ini ke kolom kasir: '+code);
-    sent=false;
+    say('Jendela POS tidak ditemukan. Kode: '+code);
   }
 }
 async function startScanner(){
@@ -72,7 +74,7 @@ async function startScanner(){
     say('Kamera gagal dibuka: '+(e&&e.message?e.message:String(e))+' Pastikan izin kamera diberikan dan tidak sedang dipakai aplikasi lain.');
   }
 }
-function sendManual(){const v=document.getElementById('manualCode').value.trim();if(v)sendCode(v);}
+function sendManual(){const el=document.getElementById('manualCode');const v=el.value.trim();if(v){sendCode(v);el.value='';}}
 window.addEventListener('beforeunload',()=>{if(scanner&&running)scanner.stop().catch(()=>{});});
 startScanner();
 </script>
