@@ -35,7 +35,7 @@ button{border:0;border-radius:11px;padding:13px 16px;font-weight:700;font-size:1
   <div class="note">Izinkan akses kamera saat diminta. Gunakan kamera belakang dan arahkan barcode ke kotak pemindai. Scanner tetap terbuka untuk scan beberapa produk. Halaman ini harus di-host pada alamat HTTPS.</div>
 </div>
 <script>
-let scanner=null, running=false, lastCode='', lastSentAt=0;
+let scanner=null, running=false, lastCode='', lastSentAt=0, awaitingAck=false, closeTimer=null;
 const statusEl=()=>document.getElementById('status');
 function say(t){statusEl().textContent=t;}
 function closeScanner(){stopScanner().finally(()=>window.close());}
@@ -43,22 +43,41 @@ async function stopScanner(){
   if(scanner&&running){try{await scanner.stop();}catch(e){}}
   running=false;
 }
+function finishAfterAck(){
+  say('Barcode diterima POS. Menutup scanner…');
+  stopScanner().finally(()=>setTimeout(()=>window.close(),250));
+}
 function sendCode(code){
   code=String(code||'').trim();
-  if(!code)return;
+  if(!code || awaitingAck)return;
   const now=Date.now();
-  // Hindari barcode yang sama terkirim berulang saat masih berada di depan kamera.
   if(code===lastCode && now-lastSentAt<1800)return;
   lastCode=code; lastSentAt=now;
-  if(window.opener&&!window.opener.closed){
-    window.opener.postMessage({type:'P4_BARCODE_SCANNED',code:code},'*');
-    say('Barcode '+code+' terkirim ke POS. Menutup scanner…');
-    stopScanner().finally(()=>setTimeout(()=>window.close(),350));
-  }else{
-    document.getElementById('manualCode').value=code;
-    say('Jendela POS tidak ditemukan. Kode: '+code);
+  if(!window.opener || window.opener.closed){
+    say('POS tidak terhubung. Buka scanner dari tombol Scan Kamera di halaman POS.');
+    return;
   }
+  awaitingAck=true;
+  say('Mengirim barcode '+code+' ke POS…');
+  try{
+    window.opener.postMessage({type:'P4_BARCODE_SCANNED',code:code},'*');
+  }catch(err){
+    awaitingAck=false;
+    say('Gagal mengirim ke POS: '+(err.message||err));
+    return;
+  }
+  // Fallback: jika POS tidak mengirim ACK, jangan menutup scanner diam-diam.
+  closeTimer=setTimeout(()=>{
+    awaitingAck=false;
+    say('POS belum mengonfirmasi penerimaan. Scanner tetap terbuka; coba scan ulang atau buka POS dan scanner dari tombol Scan Kamera.');
+  },2500);
 }
+window.addEventListener('message',function(event){
+  if(!event.data || event.data.type!=='P4_BARCODE_ACK')return;
+  if(closeTimer)clearTimeout(closeTimer);
+  awaitingAck=false;
+  finishAfterAck();
+});
 async function startScanner(){
   sent=false;
   try{
