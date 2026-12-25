@@ -51,8 +51,9 @@ function sendCode(code){
   if(code===lastCode && now-lastSentAt<1800)return;
   lastCode=code; lastSentAt=now;
   if(window.opener&&!window.opener.closed){
-    window.opener.postMessage({type:'P4_BARCODE_SCANNED',code:code},'https://script.google.com');
-    say('Barcode '+code+' terkirim ke POS. Arahkan barcode produk berikutnya.');
+    window.opener.postMessage({type:'P4_BARCODE_SCANNED',code:code},'*');
+    say('Barcode '+code+' terkirim ke POS. Menutup scanner…');
+    stopScanner().finally(()=>setTimeout(()=>window.close(),350));
   }else{
     document.getElementById('manualCode').value=code;
     say('Jendela POS tidak ditemukan. Kode: '+code);
@@ -67,7 +68,7 @@ async function startScanner(){
     if(running)await stopScanner();
     say('Meminta akses kamera…');
     await scanner.start({facingMode:'environment'},{fps:12,qrbox:{width:270,height:150},aspectRatio:1.6},
-      text=>{sendCode(text);stopScanner();},()=>{});
+      text=>{sendCode(text);},()=>{});
     running=true;say('Kamera aktif. Arahkan barcode ke kotak pemindai.');
   }catch(e){
     running=false;
